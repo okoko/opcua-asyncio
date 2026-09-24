@@ -14,19 +14,33 @@ from base64 import b64decode, b64encode
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import IntEnum
-from typing import TYPE_CHECKING, Any, ClassVar, Union, get_args, get_origin
+from typing import Any, ClassVar, Union, get_args, get_origin
 
 from typing_extensions import Self
 
+from asyncua.ua import status_codes
 from asyncua.ua.object_ids import ObjectIds
 
-if TYPE_CHECKING:
-    import asyncua.ua as ua
-
-
-from asyncua.ua import status_codes
-
 from .uaerrors import UaError, UaStatusCodeError, UaStringParsingError
+from .uatypes_base import (
+    Boolean,
+    Byte,
+    Bytes,
+    ByteString,
+    CharArray,
+    Double,
+    Float,
+    Int16,
+    Int32,
+    Int64,
+    Null,
+    Number,
+    SByte,
+    String,
+    UInt16,
+    UInt32,
+    UInt64,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -137,74 +151,6 @@ def type_string_from_type(uatype: Any) -> str:
 @dataclass
 class UaUnion:
     _union_types: ClassVar[list[Any]] = []
-
-
-class Number(float):
-    pass
-
-
-class SByte(int):
-    pass
-
-
-class Byte(int):
-    pass
-
-
-class Bytes(bytes):
-    pass
-
-
-class ByteString(bytes):  # what is the difference between Bytes and ByteString??
-    pass
-
-
-class Int16(int):
-    pass
-
-
-class Int32(int):
-    pass
-
-
-class Int64(int):
-    pass
-
-
-class UInt16(int):
-    pass
-
-
-class UInt32(int):
-    pass
-
-
-class UInt64(int):
-    pass
-
-
-class Boolean:  # Boolean(bool) is not supported in Python
-    pass
-
-
-class Double(float):
-    pass
-
-
-class Float(float):
-    pass
-
-
-class Null:  # Null(NoneType) is not supported in Python
-    pass
-
-
-class String(str):
-    pass
-
-
-class CharArray(str):
-    pass
 
 
 class DateTime(datetime):
@@ -380,7 +326,7 @@ class StatusCode:
     :vartype doc: string
     """
 
-    value: "ua.UInt32" = status_codes.StatusCodes.Good
+    value: UInt32 = status_codes.StatusCodes.Good
 
     def __post_init__(self) -> None:
         if isinstance(self.value, str):
@@ -465,9 +411,9 @@ class NodeId:
     :vartype ServerIndex: Int
     """
 
-    Identifier: "ua.Int32 | ua.String | ua.Guid | ua.ByteString" = 0
-    NamespaceIndex: "ua.Int16" = 0
-    NodeIdType: "ua.NodeIdType" = None
+    Identifier: Int32 | String | Guid | ByteString = 0
+    NamespaceIndex: Int16 = 0
+    NodeIdType: NodeIdType = None
 
     def __post_init__(self) -> None:
         if self.NodeIdType is None:
@@ -705,8 +651,8 @@ class QualifiedName:
     A string qualified with a namespace index.
     """
 
-    NamespaceIndex: "ua.Int16" = 0
-    Name: "ua.String" = ""
+    NamespaceIndex: Int16 = 0
+    Name: String = ""
 
     def __init__(self, Name: str | None = None, NamespaceIndex: int = 0) -> None:
         object.__setattr__(self, "Name", Name)
@@ -752,10 +698,10 @@ class RelativePathElement:
 
     data_type = NodeId(537)
 
-    ReferenceTypeId: "ua.NodeId" = field(default_factory=NodeId)
-    IsInverse: "ua.Boolean" = True
-    IncludeSubtypes: "ua.Boolean" = True
-    TargetName: "ua.QualifiedName" = field(default_factory=QualifiedName)
+    ReferenceTypeId: NodeId = field(default_factory=NodeId)
+    IsInverse: Boolean = True
+    IncludeSubtypes: Boolean = True
+    TargetName: QualifiedName = field(default_factory=QualifiedName)
 
 
 @dataclass(frozen=False)
@@ -769,7 +715,7 @@ class RelativePath:
 
     data_type = NodeId(540)
 
-    Elements: "list[ua.RelativePathElement]" = field(default_factory=list)
+    Elements: list[RelativePathElement] = field(default_factory=list)
 
     @staticmethod
     def from_string(string: str) -> RelativePath:
@@ -790,15 +736,15 @@ class LocalizedText:
     A string qualified with a namespace index.
     """
 
-    Encoding: "ua.Byte" = field(default=0, repr=False, init=False, compare=False)
-    Locale: "ua.String| None" = None
-    Text: "ua.String | None" = None
+    Encoding: Byte = field(default=Byte(0), repr=False, init=False, compare=False)
+    Locale: String | None = None
+    Text: String | None = None
 
     def __init__(self, Text: str | None = None, Locale: str | None = None) -> None:
         # need to write init method since args ar inverted in original implementation
         object.__setattr__(self, "Text", Text)
         object.__setattr__(self, "Locale", Locale)
-        object.__setattr__(self, "Encoding", 0)
+        object.__setattr__(self, "Encoding", Byte(0))
 
         if self.Text is not None:
             if not isinstance(self.Text, str):
@@ -837,9 +783,9 @@ class ExtensionObject:
     :vartype Body: bytes
     """
 
-    TypeId: "ua.NodeId" = field(default_factory=NodeId)
-    Encoding: "ua.Byte" = field(default=0, repr=False, init=False, compare=False)
-    Body: "ua.ByteString | None" = None
+    TypeId: NodeId = field(default_factory=NodeId)
+    Encoding: Byte = field(default=Byte(0), repr=False, init=False, compare=False)
+    Body: ByteString | None = None
 
     def __bool__(self) -> bool:
         return self.Body is not None
@@ -954,8 +900,8 @@ class Variant:
 
     # FIXME: typing is wrong here
     Value: Any = None
-    VariantType: "ua.VariantType" = None
-    Dimensions: "list[ua.Int32]" | None = None
+    VariantType: VariantType | VariantTypeCustom = None
+    Dimensions: list[Int32] | None = None
     is_array: bool | None = None
 
     def __post_init__(self) -> None:
@@ -1105,13 +1051,13 @@ class DataValue:
 
     data_type = NodeId(Int32(ObjectIds.DataValue))
 
-    Encoding: "ua.Byte" = field(default=0, repr=False, init=False, compare=False)
-    Value: "ua.Variant | None" = None
-    StatusCode: "ua.StatusCode | None" = field(default_factory=StatusCode)
-    SourceTimestamp: "ua.DateTime | None" = None
-    ServerTimestamp: "ua.DateTime | None" = None
-    SourcePicoseconds: "ua.UInt16 | None" = None
-    ServerPicoseconds: "ua.UInt16 | None" = None
+    Encoding: Byte = field(default=Byte(0), repr=False, init=False, compare=False)
+    Value: Variant | None = None
+    StatusCode: StatusCode | None = field(default_factory=StatusCode)
+    SourceTimestamp: DateTime | None = None
+    ServerTimestamp: DateTime | None = None
+    SourcePicoseconds: UInt16 | None = None
+    ServerPicoseconds: UInt16 | None = None
 
     def __post_init__(
         self,
@@ -1135,7 +1081,6 @@ class DiagnosticInfo:
     :vartype Locale: Int32
     :ivar LocalizedText:
     :vartype LocalizedText: Int32
-    :vartype LocalizedText: Int32
     :ivar AdditionalInfo:
     :vartype AdditionalInfo: String
     :ivar InnerStatusCode:
@@ -1146,14 +1091,14 @@ class DiagnosticInfo:
 
     data_type = NodeId(25)
 
-    Encoding: "ua.Byte" = field(default=0, repr=False, init=False, compare=False)
-    SymbolicId: "ua.Int32 | None" = None
-    NamespaceURI: "ua.Int32 | None" = None
-    Locale: "ua.Int32 | None" = None
-    LocalizedText: "ua.Int32 | None" = None
-    AdditionalInfo: "ua.String | None" = None
-    InnerStatusCode: "ua.StatusCode | None" = None
-    InnerDiagnosticInfo: "ua.ExtensionObject | None" = None
+    Encoding: Byte = field(default=Byte(0), repr=False, init=False, compare=False)
+    SymbolicId: Int32 | None = None
+    NamespaceURI: Int32 | None = None
+    Locale: Int32 | None = None
+    LocalizedText: Int32 | None = None
+    AdditionalInfo: String | None = None
+    InnerStatusCode: StatusCode | None = None
+    InnerDiagnosticInfo: ExtensionObject | None = None
 
 
 def datatype_to_varianttype(int_type: int | NodeId) -> VariantType | VariantTypeCustom:

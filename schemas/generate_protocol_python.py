@@ -94,7 +94,7 @@ class CodeGenerator:
         self.write("")
         self.write("from datetime import datetime, timezone")
         self.write("from enum import IntEnum, IntFlag")
-        self.write("from dataclasses import dataclass, field")
+        self.write("from dataclasses import field, make_dataclass")
         self.write("")
         self.write("from asyncua.ua.uatypes import SByte, Byte, Bytes, ByteString, Int16, Int32, Int64, UInt16, UInt32")
         self.write(
@@ -152,24 +152,43 @@ class CodeGenerator:
         self.write("")
         self.iidx = 0
         ignore = " # type: ignore" if obj.name in MyPyIgnoredStructs else ""
-        self.write("@dataclass(slots=True)" + ignore)
-        if obj.basetype:
-            self.write(f"class {obj.name}({obj.basetype}):{ignore}")
-        else:
-            self.write(f"class {obj.name}:{ignore}")
+        self.write(f'obj.name = make_dataclass("{obj.name}",{ignore}')
         self.iidx += 1
-        self.write('"""')
-        if obj.doc:
-            self.write(obj.doc)
-            self.write("")
-        for field in obj.fields:
-            self.write(f":ivar {field.name}:")
-            self.write(f":vartype {field.name}: {field.data_type}")
-        self.write('"""')
-
+        self.write("[")
+        self.iidx += 1
         if obj.is_data_type:
-            self.write("")
-            self.write(f"data_type = NodeId(ObjectIds.{obj.name})")
+            self.write(f"(data_type, NodeId(ObjectIds.{obj.name}),")
+        for field in obj.fields:
+            typestring = f"{field.data_type}"
+            if field.allow_subtypes and typestring != "ExtensionObject":
+                typestring = f"type[{typestring}]"
+            if field.is_array():
+                typestring = f"list[{typestring}]"
+            if field.is_optional:
+                typestring = f"{typestring} | None"
+            self.write(f'("{field.name}", {typestring}, {self.get_default_value(field)}),')
+        self.iidx -= 1
+        self.write("],")
+        if obj.is_abstract:
+            self.write(f"frozen=True,")
+        else:
+            self.write(f"frozen=False,")
+        if obj.is_abstract:
+            self.write(f"kw_only=True,")
+        else:
+            self.write(f"kw_only=False,")
+
+        if obj.basetype:
+            self.write(f"bases=({obj.basetype}),")
+        self.write(f"slots=True,")
+        docstr = []
+        if obj.doc:
+            docstr.extend([obj.doc, ""])
+        for field in obj.fields:
+            docstr.append(f":ivar {field.name}:")
+            docstr.append(f":vartype {field.name}: {field.data_type}")
+        self.write(f'{obj.name}.__doc__ = """{chr(10).join(docstr)}"""')
+
 
         if obj.fields:
             self.write("")
@@ -179,8 +198,8 @@ class CodeGenerator:
             extobj_hack = True
 
         for field in obj.fields:
-            typestring = f"ua.{field.data_type}"
-            if field.allow_subtypes and typestring != "ua.ExtensionObject":
+            typestring = f"{field.data_type}"
+            if field.allow_subtypes and typestring != "ExtensionObject":
                 typestring = f"type[{typestring}]"
             if field.is_array():
                 typestring = f"list[{typestring}]"
@@ -193,17 +212,17 @@ class CodeGenerator:
                 self.write(f"{field.name}: Byte = field(default={val}, repr=False, init=False, compare=False)")
             elif field.data_type == obj.name:  # help!!! self referencing class
                 # FIXME: Might not be good enough
-                self.write(f"{fieldname}: 'Optional[ExtensionObject]' = None")
+                self.write(f"{fieldname}: ExtensionObject | None = None")
             elif (
                 obj.name not in ("ExtensionObject") and field.name == "TypeId"
             ):  # and ( obj.name.endswith("Request") or obj.name.endswith("Response")):
                 if obj.name.startswith("Json"):
-                    self.write(f"TypeId: 'ua.NodeId' = FourByteNodeId(ObjectIds.{obj.name}_Encoding_DefaultJson)")
+                    self.write(f"TypeId: NodeId = FourByteNodeId(ObjectIds.{obj.name}_Encoding_DefaultJson)")
                 else:
-                    self.write(f"TypeId: 'ua.NodeId' = FourByteNodeId(ObjectIds.{obj.name}_Encoding_DefaultBinary)")
+                    self.write(f"TypeId: NodeId = FourByteNodeId(ObjectIds.{obj.name}_Encoding_DefaultBinary)")
             else:
                 self.write(
-                    f"{fieldname}: '{typestring}' = {'field(default_factory=list)' if field.is_array() else self.get_default_value(field)}"
+                    f"{fieldname}: {typestring} = {'field(default_factory=list)' if field.is_array() else self.get_default_value(field)}"
                 )
 
         self.iidx = 0
